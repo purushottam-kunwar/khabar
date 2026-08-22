@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Khabar logo">
+  <rect width="140" height="140" rx="16" fill="#d01812"/>
+  <text x="70" y="66" text-anchor="middle" font-family="system-ui, sans-serif"
+        font-size="25" font-weight="700" fill="#ffffff" letter-spacing="1">KHABAR</text>
+  <line x1="30" y1="82" x2="110" y2="82" stroke="#ffffff" stroke-width="3" opacity="0.65"/>
+  <text x="70" y="108" text-anchor="middle" font-family="system-ui, sans-serif"
+        font-size="15" fill="#ffffff" opacity="0.85">NEPAL</text>
+</svg>

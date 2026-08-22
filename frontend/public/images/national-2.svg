@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Placeholder image">
+  <defs>
+    <linearGradient id="national-2" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b91c1c"/>
+      <stop offset="1" stop-color="#7f1d1d"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#national-2)"/>
+  <g fill="#ffffff" opacity="0.10">
+    <circle cx="442" cy="204" r="126"/>
+    <circle cx="254" cy="252" r="84"/>
+  </g>
+  <path d="M0 500 L800 378 L800 500 Z" fill="#000000" opacity="0.18"/>
+  <text x="740" y="78" text-anchor="end" font-family="system-ui, sans-serif" font-size="18" font-weight="600"
+        fill="#ffffff" opacity="0.5" letter-spacing="3">KHABAR</text>
+</svg>

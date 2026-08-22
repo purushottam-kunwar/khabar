@@ -1,0 +1,7 @@
+# macOS
+.DS_Store
+
+# Root tooling
+/node_modules
+
+# Per-app ignores live in frontend/.gitignore and backend/.gitignore

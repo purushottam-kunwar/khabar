@@ -1,0 +1,19 @@
+{
+  "name": "khabar",
+  "private": true,
+  "description": "Khabar — a demo news portal: Next.js frontend + Laravel/Filament backend",
+  "scripts": {
+    "dev": "concurrently -n frontend,backend -c cyan,magenta \"npm --prefix frontend run dev\" \"cd backend && php artisan serve --port=8000\"",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "cd backend && php artisan serve --port=8000",
+    "build": "npm --prefix frontend run build",
+    "lint": "npm --prefix frontend run lint",
+    "typecheck": "npm --prefix frontend run typecheck",
+    "test:backend": "cd backend && php artisan test",
+    "install:all": "npm --prefix frontend install && composer install --working-dir=backend",
+    "seed": "npm --prefix frontend run export:content && cd backend && php artisan migrate:fresh --seed"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

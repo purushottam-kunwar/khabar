@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Placeholder image">
+  <defs>
+    <linearGradient id="share-market-3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22c55e"/>
+      <stop offset="1" stop-color="#15803d"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#share-market-3)"/>
+  <g fill="#ffffff" opacity="0.10">
+    <circle cx="593" cy="241" r="109"/>
+    <circle cx="471" cy="183" r="71"/>
+  </g>
+  <path d="M0 500 L800 347 L800 500 Z" fill="#000000" opacity="0.18"/>
+  <text x="740" y="78" text-anchor="end" font-family="system-ui, sans-serif" font-size="18" font-weight="600"
+        fill="#ffffff" opacity="0.5" letter-spacing="3">KHABAR</text>
+</svg>

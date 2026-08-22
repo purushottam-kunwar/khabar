@@ -1,0 +1,31 @@
+# Local development services.
+#
+# MySQL is published on 3307 rather than 3306 so it never collides with a MySQL
+# already running on the host. Credentials here are development-only; production
+# values come from the environment.
+
+services:
+  mysql:
+    image: mysql:9
+    container_name: khabar-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-khabar_root_dev}
+      MYSQL_DATABASE: ${DB_DATABASE:-khabar}
+      MYSQL_USER: ${DB_USERNAME:-khabar}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-khabar_dev}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - khabar-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-khabar_root_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  khabar-mysql-data:
