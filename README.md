@@ -30,6 +30,7 @@ npm run install:all     # frontend npm deps + backend composer deps
 cp backend/.env.example backend/.env
 cd backend && php artisan key:generate && cd ..
 npm run seed            # exports demo content and loads it into MySQL
+cd backend && php artisan storage:link && cd ..   # serves uploaded images
 npm run dev             # runs both apps together
 ```
 
@@ -62,6 +63,47 @@ walk the timestamp forward rather than colliding on the unique index.
 
 `body` is stored as HTML, which is what Filament's rich editor produces.
 
+### Editorial workflow
+
+An article moves between three statuses, and the allowed moves are a graph on
+`ArticleStatus::allowedTransitions()` rather than a free-for-all:
+
+```
+draft ⇄ scheduled
+  ⇅        ↓
+published ←┘
+```
+
+A published article can be retracted to a draft, but never sent back into the scheduling queue — its
+URL is already public, so a future publish date would be a lie. Retracting keeps `published_at` and
+the slug, so republishing restores the same address.
+
+`Article::publish()`, `schedule()` and `revertToDraft()` are the transitions; the admin's Publish,
+Schedule and Take down buttons are thin wrappers around them, defined once in
+`ArticleWorkflowActions` and reused by the table, view and edit screens.
+
+**Scheduling only records an intent.** Nothing flips a scheduled article to published on its own, so
+between its stated time and the next scheduler tick it matches neither `Article::published()` nor
+`Article::scheduled()` — it is invisible to the public site. `articles:publish-due` closes that gap
+and is scheduled every minute in [`routes/console.php`](backend/routes/console.php); run
+`php artisan schedule:work` locally to see it fire. Anything stuck in that window shows up under the
+*Overdue* tab on the articles list.
+
+### Media
+
+`image_path` holds two conventions, told apart by a leading slash, and `Article::image_url` resolves
+both:
+
+| Value | Source | Resolves to |
+| --- | --- | --- |
+| `/images/national-1.svg` | Phase 2 import — a static asset shipped with the frontend | itself, unchanged |
+| `images/articles/lead.jpg` | Uploaded in Filament, stored on the `public` disk | `APP_URL/storage/...` |
+
+They resolve against different origins on purpose, because the two are served by different apps.
+Unifying them needs a configured frontend base URL, which phase 5 introduces. Uploads need
+`php artisan storage:link`; imported statics cannot be previewed in the admin, since this app does
+not serve them.
+
 ### Seeding
 
 The demo corpus lives in the frontend as a TypeScript module and flows into the database:
@@ -89,8 +131,8 @@ Panel access is gated by `User::canAccessPanel()`. Filament only auto-permits ac
 |---|---|---|
 | 1 | Monorepo, Laravel + Filament scaffold, MySQL | done |
 | 2 | Migrations, models, slug scheme, content import | done |
-| 3 | Filament resources: articles, categories, media, workflow | next |
-| 4 | Read-only public JSON API + Sanctum for drafts | |
+| 3 | Filament resources: articles, categories, media, workflow | done |
+| 4 | Read-only public JSON API + Sanctum for drafts | next |
 | 5 | Frontend consumes the API; static export → ISR | |
 | 6 | Revalidation webhook on publish | |
 | 7 | Caching, image handling, deployment | |
