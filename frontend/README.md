@@ -26,6 +26,7 @@ backend with `php artisan serve` (or `npm run dev` from the repo root, which run
 | Variable | What it does |
 | --- | --- |
 | `API_URL` | Origin of the Laravel content API. Server-side only, so it never reaches the browser and can point at an internal host in production. Defaults to `http://localhost:8000`. |
+| `SITE_URL` | This site's own public origin. The API returns every image URL absolute; this is what lets locally-served assets be folded back into paths and optimised from disk. |
 | `REVALIDATION_SECRET` | Shared secret for the revalidation webhook; must match `REVALIDATION_SECRET` in `backend/.env`. **Unset means the endpoint refuses every request** rather than accepting any. |
 
 ## Scripts
@@ -120,9 +121,30 @@ hosted on a third-party mirror that no longer serves them. `npm run placeholders
 Images uploaded through the admin are served by Laravel from `/storage` and are allowed through
 `images.remotePatterns` in [`next.config.mjs`](next.config.mjs).
 
+## Images
+
+`next/image` optimises on the fly, so every responsive image carries a `sizes` hint — without one the
+optimiser has to assume full viewport width and ships a file far larger than the slot it lands in.
+
+Uploaded filenames are ULIDs and never reused, so `minimumCacheTTL` is set to 30 days: a replaced
+image arrives under a new name rather than mutating an old one.
+
+Images uploaded through the admin are served by Laravel from `/storage` and allowed through
+`images.remotePatterns` in [`next.config.mjs`](next.config.mjs). Imported demo assets live in this
+app's own `public/` — the API returns them as absolute URLs, which
+[`src/lib/api.ts`](src/lib/api.ts) folds back into paths so they are optimised from disk rather than
+fetched over HTTP from ourselves.
+
 ## Deployment
 
 ISR needs a Node runtime, so there is no static `out/` directory any more.
-[`netlify.toml`](netlify.toml) builds with `npm run build` and lets `@netlify/plugin-nextjs` serve
-and revalidate the result. Set `API_URL` for the deploy context; the build fetches from it, and so
-does every background revalidation.
+
+**Containers.** [`Dockerfile`](Dockerfile) builds with `output: "standalone"`, so the runtime image
+ships a self-contained server and none of `node_modules`. See the deployment section in the
+[root README](../README.md) for the full stack. The build prerenders pages, which means fetching the
+API — `API_URL` and `SITE_URL` are therefore build arguments, not runtime environment, and changing
+them means rebuilding.
+
+**Netlify.** [`netlify.toml`](netlify.toml) builds with `npm run build` and lets
+`@netlify/plugin-nextjs` serve and revalidate the result. Set `API_URL` for the deploy context; the
+build fetches from it, and so does every background revalidation.

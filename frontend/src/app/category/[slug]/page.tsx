@@ -75,6 +75,7 @@ export default async function CategoryPage({ params }: any) {
                         alt={article.title}
                         width={400}
                         height={250}
+                        sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         className="w-full h-48 object-cover"
                       />
                     )}

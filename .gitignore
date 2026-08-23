@@ -4,4 +4,9 @@
 # Root tooling
 /node_modules
 
+# Production compose secrets. The template (.env.prod.example) is committed;
+# the filled-in file never is.
+.env.prod
+.env.prod.local
+
 # Per-app ignores live in frontend/.gitignore and backend/.gitignore

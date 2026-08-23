@@ -8,24 +8,36 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Two conventions share the `image_path` column: root-relative URLs from the
+ * Two conventions share the `image_path` column: root-relative paths from the
  * phase 2 import, and disk paths from admin uploads. These pin down which is
- * which, because the public API in phase 4 will read `image_url` directly.
+ * which, because the public API reads `image_url` directly.
  *
- * The two resolve against different origins on purpose — imported statics are
- * served by the frontend, uploads by this app — so one comes back relative and
- * the other absolute.
+ * They are served by different applications — imported statics by the frontend,
+ * uploads by this one — but both must come back as absolute URLs, so a consumer
+ * that is not the frontend can still resolve them.
  */
 class ArticleMediaTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_an_imported_frontend_asset_is_used_as_is(): void
+    public function test_an_imported_asset_resolves_against_the_public_site(): void
     {
         $article = Article::factory()->create(['image_path' => '/images/national-1.svg']);
 
-        $this->assertSame('/images/national-1.svg', $article->image_url);
+        $this->assertSame(
+            config('khabar.site_url').'/images/national-1.svg',
+            $article->image_url,
+        );
         $this->assertFalse($article->hasManagedImage());
+    }
+
+    public function test_a_trailing_slash_on_the_site_url_does_not_double_up(): void
+    {
+        config(['khabar.site_url' => 'https://khabar.test/']);
+
+        $article = Article::factory()->create(['image_path' => '/images/national-1.svg']);
+
+        $this->assertSame('https://khabar.test/images/national-1.svg', $article->image_url);
     }
 
     public function test_an_uploaded_image_resolves_to_an_absolute_storage_url(): void
@@ -61,7 +73,7 @@ class ArticleMediaTest extends TestCase
         $this->assertFalse($article->hasManagedImage());
     }
 
-    public function test_every_imported_article_still_resolves_after_the_seed(): void
+    public function test_every_imported_article_resolves_to_an_absolute_url_after_the_seed(): void
     {
         $this->seed(DemoContentSeeder::class);
 
@@ -70,7 +82,8 @@ class ArticleMediaTest extends TestCase
         $this->assertGreaterThan(0, $withImages->count());
 
         foreach ($withImages as $article) {
-            $this->assertStringStartsWith('/images/', $article->image_url);
+            $this->assertStringStartsWith('http', $article->image_url);
+            $this->assertStringContainsString('/images/', $article->image_url);
         }
     }
 }

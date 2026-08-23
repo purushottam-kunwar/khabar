@@ -197,25 +197,32 @@ class Article extends Model
     }
 
     /**
-     * Where the public site should request the lead image.
+     * An absolute URL for the lead image, whatever convention it was stored in.
      *
-     * Two conventions live in this column. Content imported in phase 2 carries
-     * root-relative URLs like `/images/national-1.svg`, which are static assets
-     * shipped with the frontend. Anything uploaded through the admin is a path
-     * on the `public` disk. A leading slash tells them apart.
+     * Two live in this column. Content imported in phase 2 carries root-relative
+     * paths like `/images/national-1.svg`, which are static assets shipped with
+     * the frontend and served by it. Anything uploaded through the admin is a
+     * path on the `public` disk, served by this app. A leading slash tells them
+     * apart.
      *
-     * They resolve against different origins, so the return value is relative
-     * for frontend statics and absolute for uploads this app serves. Unifying
-     * them needs a configured frontend base URL, which phase 5 introduces.
+     * Both come back absolute, because a JSON API that answers with a path
+     * relative to *a different application* is only usable by that one client.
+     * Anything else — a second frontend, a feed reader, a mobile app — has no
+     * way to resolve it.
      */
     public function getImageUrlAttribute(): ?string
     {
-        if ($this->image_path === null || $this->image_path === '') {
+        if (blank($this->image_path)) {
             return null;
         }
 
-        if (str_starts_with($this->image_path, '/') || str_starts_with($this->image_path, 'http')) {
+        if (str_starts_with($this->image_path, 'http')) {
             return $this->image_path;
+        }
+
+        // Imported asset: lives with the public site, not with this app.
+        if (str_starts_with($this->image_path, '/')) {
+            return rtrim(config('khabar.site_url'), '/').$this->image_path;
         }
 
         return Storage::disk(self::IMAGE_DISK)->url($this->image_path);

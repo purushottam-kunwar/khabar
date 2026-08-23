@@ -1,0 +1,23 @@
+# Rebuilt inside the image, or irrelevant to it.
+vendor/
+node_modules/
+.env
+.env.*
+!.env.example
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/app/public/*
+public/storage
+public/build
+bootstrap/cache/*.php
+tests/
+.phpunit.result.cache
+.phpunit.cache/
+.git/
+.github/
+docker-compose*.yml
+Dockerfile
+.dockerignore
+README.md

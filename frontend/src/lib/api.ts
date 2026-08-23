@@ -13,6 +13,16 @@
 const API_URL = process.env.API_URL ?? "http://localhost:8000";
 
 /**
+ * This site's own public origin.
+ *
+ * The API returns every `image_url` absolute, so that a consumer which is not
+ * this app can still resolve it. For the assets this app itself serves that
+ * would mean fetching our own origin over HTTP just to optimise a file already
+ * on disk, so those get folded back to a path on the way in.
+ */
+const SITE_URL = process.env.SITE_URL ?? "http://localhost:3000";
+
+/**
  * Fallback staleness window, in seconds.
  *
  * Since phase 6 this is only a safety net: Laravel calls /api/revalidate the
@@ -108,6 +118,15 @@ function toCategory(wire: WireCategory): Category {
   };
 }
 
+/** Fold this site's own absolute URLs back into paths; leave everything else. */
+function toLocalPath(url: string | null): string | null {
+  if (!url) return null;
+
+  const base = SITE_URL.replace(/\/$/, "");
+
+  return url.startsWith(`${base}/`) ? url.slice(base.length) : url;
+}
+
 function toArticle(wire: WireArticle): Article {
   return {
     slug: wire.slug ?? "",
@@ -115,7 +134,7 @@ function toArticle(wire: WireArticle): Article {
     title: wire.title,
     excerpt: wire.excerpt,
     author: wire.author,
-    imageUrl: wire.image_url,
+    imageUrl: toLocalPath(wire.image_url),
     isFeatured: wire.is_featured,
     publishedAt: wire.published_at,
     category: wire.category ? toCategory(wire.category) : null,
@@ -126,6 +145,27 @@ function toArticle(wire: WireArticle): Article {
 // --- transport -------------------------------------------------------------
 
 class NotFoundError extends Error {}
+
+/** The API could not be reached at all, as opposed to answering with an error. */
+class ApiUnavailableError extends Error {}
+
+/**
+ * Let a production build finish without the API.
+ *
+ * An image is usually built somewhere the API is not reachable, and failing the
+ * build there would be wrong — every page can still render on request. This
+ * only ever swallows a connection failure, never a bad response, and only when
+ * explicitly allowed, so a CI build against a live API still fails loudly if
+ * that API is down.
+ */
+function toleratedDuringBuild<T>(error: unknown, fallback: T): T {
+  if (error instanceof ApiUnavailableError && process.env.ALLOW_BUILD_WITHOUT_API === "1") {
+    console.warn(`[build] API unreachable, falling back to empty content: ${error.message}`);
+    return fallback;
+  }
+
+  throw error;
+}
 
 async function get<T>(
   path: string,
@@ -138,10 +178,16 @@ async function get<T>(
     if (value !== undefined) url.searchParams.set(key, String(value));
   }
 
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    next: { revalidate: REVALIDATE_SECONDS, tags },
-  });
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      headers: { Accept: "application/json" },
+      next: { revalidate: REVALIDATE_SECONDS, tags },
+    });
+  } catch (error) {
+    throw new ApiUnavailableError(`GET ${url.pathname}: ${(error as Error).message}`);
+  }
 
   if (response.status === 404) {
     throw new NotFoundError(`No content at ${url.pathname}`);
@@ -167,13 +213,21 @@ async function getOrNull<T>(path: string, tags: string[] = []): Promise<T | null
 // --- categories ------------------------------------------------------------
 
 export async function getCategories(): Promise<Category[]> {
-  const body = await get<{ data: WireCategory[] }>("categories", {}, [CACHE_TAGS.categories]);
-  return body.data.map(toCategory);
+  try {
+    const body = await get<{ data: WireCategory[] }>("categories", {}, [CACHE_TAGS.categories]);
+    return body.data.map(toCategory);
+  } catch (error) {
+    return toleratedDuringBuild(error, []);
+  }
 }
 
 export async function getCategory(slug: string): Promise<Category | null> {
-  const body = await getOrNull<{ data: WireCategory }>(`categories/${slug}`, [CACHE_TAGS.categories]);
-  return body ? toCategory(body.data) : null;
+  try {
+    const body = await getOrNull<{ data: WireCategory }>(`categories/${slug}`, [CACHE_TAGS.categories]);
+    return body ? toCategory(body.data) : null;
+  } catch (error) {
+    return toleratedDuringBuild(error, null);
+  }
 }
 
 // --- articles --------------------------------------------------------------
@@ -188,7 +242,17 @@ export type ArticleQuery = {
   page?: number;
 };
 
+const NO_ARTICLES: Paginated<ArticleSummary> = { items: [], total: 0, lastPage: 1 };
+
 export async function getArticles(query: ArticleQuery = {}): Promise<Paginated<ArticleSummary>> {
+  try {
+    return await fetchArticles(query);
+  } catch (error) {
+    return toleratedDuringBuild(error, NO_ARTICLES);
+  }
+}
+
+async function fetchArticles(query: ArticleQuery): Promise<Paginated<ArticleSummary>> {
   const body = await get<{ data: WireArticle[]; meta: { total: number; last_page: number } }>(
     "articles",
     {
@@ -209,6 +273,14 @@ export async function getArticles(query: ArticleQuery = {}): Promise<Paginated<A
 }
 
 export async function getArticle(slug: string): Promise<Article | null> {
+  try {
+    return await fetchArticle(slug);
+  } catch (error) {
+    return toleratedDuringBuild(error, null);
+  }
+}
+
+async function fetchArticle(slug: string): Promise<Article | null> {
   const body = await getOrNull<{ data: WireArticle }>(`articles/${slug}`, [
     CACHE_TAGS.articles,
     CACHE_TAGS.article(slug),

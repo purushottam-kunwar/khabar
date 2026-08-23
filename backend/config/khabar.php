@@ -32,8 +32,27 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Public site
+    |--------------------------------------------------------------------------
+    |
+    | Where readers actually browse. The API resolves imported image paths
+    | against this, so `image_url` is a complete URL for every consumer rather
+    | than a path that only means something to one particular frontend.
+    |
+    */
+
+    'site_url' => env('FRONTEND_URL', 'http://localhost:3000'),
+
     'revalidation' => [
-        'url' => env('FRONTEND_URL'),
+        /*
+         * Where to *reach* the site, which is not always where readers reach it.
+         * Behind a container network or a private VPC the public origin is not
+         * routable from here, so this can be set separately; it falls back to
+         * the public one, which is correct whenever they are the same host.
+         */
+        'url' => env('REVALIDATION_URL', env('FRONTEND_URL')),
         'secret' => env('REVALIDATION_SECRET'),
         'timeout' => (int) env('REVALIDATION_TIMEOUT', 5),
     ],

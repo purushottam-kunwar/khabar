@@ -71,6 +71,7 @@ export default async function ArticlePage({ params }: any) {
               width={1000}
               height={600}
               priority
+              sizes="(max-width: 1024px) 100vw, 720px"
               className="w-full object-cover mb-6"
             />
           )}
@@ -113,6 +114,7 @@ export default async function ArticlePage({ params }: any) {
                       alt={item.title}
                       width={80}
                       height={80}
+                      sizes="80px"
                       className="w-20 h-20 object-cover flex-shrink-0"
                     />
                   )}

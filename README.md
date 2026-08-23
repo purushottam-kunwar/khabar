@@ -101,13 +101,18 @@ both:
 
 | Value | Source | Resolves to |
 | --- | --- | --- |
-| `/images/national-1.svg` | Phase 2 import — a static asset shipped with the frontend | itself, unchanged |
+| `/images/national-1.svg` | Phase 2 import — a static asset shipped with the frontend | `FRONTEND_URL/images/...` |
 | `images/articles/lead.jpg` | Uploaded in Filament, stored on the `public` disk | `APP_URL/storage/...` |
 
-They resolve against different origins on purpose, because the two are served by different apps.
-Unifying them needs a configured frontend base URL, which phase 5 introduces. Uploads need
-`php artisan storage:link`; imported statics cannot be previewed in the admin, since this app does
-not serve them.
+Both come back **absolute**, even though the two are served by different applications. A JSON API
+that answers with a path relative to *another* app is only usable by that one client; anything else —
+a second frontend, a feed reader, a mobile app — has no way to resolve it.
+
+The Next.js site folds its own origin back into a path on the way in, so assets it already has on
+disk are optimised locally instead of being fetched over HTTP from itself.
+
+Uploads need `php artisan storage:link`. Imported statics cannot be previewed in the admin, since
+this app does not serve them.
 
 ### Seeding
 
@@ -173,6 +178,16 @@ a nested route. Listings omit `body` — no listing renders it, and it is the bu
 rather than a bucket. For the same reason a virtual section reports the feed it stands for in
 `articles_count`, not its (always zero) relation count.
 
+### Caching
+
+Published responses carry `public, max-age=60, s-maxage=300, stale-while-revalidate=600` and an
+ETag, so a repeat request becomes a 304 with no body — most of the saving for a feed polled far more
+often than it changes. The browser window is short because it cannot be purged; the shared window is
+longer because it can.
+
+**Preview responses carry `no-store` instead.** They serve drafts, and a shared cache holding one —
+or a browser replaying it after the token is revoked — would leak unpublished work.
+
 ### Draft preview
 
 Unpublished work is reachable only with a Sanctum token carrying the `articles:preview` ability:
@@ -205,7 +220,44 @@ Panel access is gated by `User::canAccessPanel()`. Filament only auto-permits ac
 | 4 | Read-only public JSON API + Sanctum for drafts | done |
 | 5 | Frontend consumes the API; static export → ISR | done |
 | 6 | Revalidation webhook on publish | done |
-| 7 | Caching, image handling, deployment | next |
+| 7 | Caching, image handling, deployment | done |
+
+## Deployment
+
+The whole stack runs in containers. One backend image serves all three roles —
+web, queue worker, scheduler — because they are the same application with different entrypoints, so
+a deploy cannot leave a worker running last week's code.
+
+```bash
+cp .env.prod.example .env.prod          # fill it in, including APP_KEY
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec web php artisan db:seed --force
+```
+
+| Service | Role |
+| --- | --- |
+| `mysql` | Database, on a named volume |
+| `web` | FrankenPHP serving the API and the admin. The only role that migrates. |
+| `queue` | Runs the revalidation jobs. Without it, publishing never reaches the site. |
+| `scheduler` | Runs `articles:publish-due`, which is what makes a scheduled article go live. |
+| `frontend` | Next.js standalone server |
+
+Two things are easy to get wrong:
+
+- **Public and internal URLs are not the same thing.** `FRONTEND_URL` is baked into image URLs, so it
+  must be the origin readers actually use. `REVALIDATION_URL` and `INTERNAL_API_URL` are how
+  containers reach each other, so they stay service names. Conflating them means either broken image
+  links or a webhook that posts to itself.
+- **Only `web` migrates**, via `RUN_MIGRATIONS=true`. That single-writer rule is what keeps
+  migrations safe — not a lock, because Laravel's lock lives in a table the first migration creates.
+
+The frontend image is built without the API reachable, so pages render on first request rather than
+being prerendered into the image. Build it somewhere the API *is* reachable — CI, typically — for a
+warm image; `ALLOW_BUILD_WITHOUT_API` is what allows the offline build, and unsetting it makes a
+build fail loudly instead of shipping empty pages.
+
+Uploaded media lives on a named volume, so it outlives the container that received it. A real
+deployment should put it on object storage instead — see `FILESYSTEM_DISK`.
 
 ## Documentation
 

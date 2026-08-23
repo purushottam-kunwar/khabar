@@ -51,6 +51,7 @@ export default async function Home() {
                     width={1000}
                     height={500}
                     priority
+                    sizes="(max-width: 1024px) 100vw, 1000px"
                     className="w-full h-auto object-cover"
                   />
                 )}
@@ -98,6 +99,7 @@ export default async function Home() {
                             alt={item.title}
                             width={400}
                             height={240}
+                            sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
                             className="w-full h-48 object-cover"
                           />
                         )}
@@ -145,6 +147,7 @@ export default async function Home() {
                       alt={item.title}
                       width={300}
                       height={200}
+                      sizes="(max-width: 768px) 50vw, 25vw"
                       className="w-full h-24 object-cover"
                     />
                   )}
