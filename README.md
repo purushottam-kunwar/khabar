@@ -116,6 +116,42 @@ cd ../backend && php artisan db:seed    # keyed on slug, so re-running updates i
 Slugs come from that export rather than being re-derived, so articles keep the exact URLs the
 static build already serves.
 
+## Content API
+
+Read-only, published-only, versioned as `/api/v1`. The frontend pins a base URL at build time, so
+the version prefix is there from the start rather than retrofitted once something is deployed.
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /api/v1/articles` | Paginated feed, newest first |
+| `GET /api/v1/articles/{slug}` | One article, body included |
+| `GET /api/v1/categories` | Every section, in navigation order |
+| `GET /api/v1/categories/{slug}` | One section |
+| `GET /api/v1/preview/articles/{id}` | Unpublished work — **authenticated** |
+
+Feed filters: `?category=`, `?featured=`, `?exclude=` (drop one article, for "related stories"), and
+`?per_page=` (default 20, capped at 100).
+
+Article slugs carry slashes, so `GET /api/v1/articles/2026/08/21/1787308200` is a single article, not
+a nested route. Listings omit `body` — no listing renders it, and it is the bulk of the payload.
+
+`?category=latest` returns the whole feed rather than nothing: *Latest* is a view over every article
+rather than a bucket. For the same reason a virtual section reports the feed it stands for in
+`articles_count`, not its (always zero) relation count.
+
+### Draft preview
+
+Unpublished work is reachable only with a Sanctum token carrying the `articles:preview` ability:
+
+```bash
+php artisan api:token "frontend preview"   # printed once; store as KHABAR_API_TOKEN
+curl -H "Authorization: Bearer $KHABAR_API_TOKEN" localhost:8000/api/v1/preview/articles/12
+```
+
+**Preview is keyed by id, not slug, because a draft has no slug** — one is stamped only when the
+article first gets a publish date, so there is no public address to preview it at. Scheduled work
+does have a slug, but the public endpoint still 404s it until it is actually due.
+
 ## Database
 
 MySQL runs in Docker (see [`docker-compose.yml`](docker-compose.yml)) on port **3307**, so it never
@@ -132,8 +168,8 @@ Panel access is gated by `User::canAccessPanel()`. Filament only auto-permits ac
 | 1 | Monorepo, Laravel + Filament scaffold, MySQL | done |
 | 2 | Migrations, models, slug scheme, content import | done |
 | 3 | Filament resources: articles, categories, media, workflow | done |
-| 4 | Read-only public JSON API + Sanctum for drafts | next |
-| 5 | Frontend consumes the API; static export → ISR | |
+| 4 | Read-only public JSON API + Sanctum for drafts | done |
+| 5 | Frontend consumes the API; static export → ISR | next |
 | 6 | Revalidation webhook on publish | |
 | 7 | Caching, image handling, deployment | |
 
