@@ -1,6 +1,14 @@
+# ISR needs a Node runtime, so the Next.js plugin handles the build rather than
+# publishing a static directory. `out/` no longer exists — `next build` leaves a
+# server build in `.next` that the runtime serves and revalidates.
+
 [build]
   command = "npm run build"
-  publish = "out"
 
 [build.environment]
-  NETLIFY_NEXT_PLUGIN_SKIP = "true"
+  # The API this site reads at build time and on revalidation. Override per
+  # deploy context; it is server-side only and never reaches the browser.
+  API_URL = "http://localhost:8000"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

@@ -1,53 +1,59 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  allArticles,
-  articleHref,
-  formatDate,
-  formatDateTime,
-  getArticlesByCategory,
-  getCategory,
-  getCategoryTitle,
-  getFeaturedArticle,
-  homeSections,
-} from "@/lib/news";
+import { getArticles, getCategories, getFeaturedArticle, REVALIDATE_SECONDS } from "@/lib/api";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { HOME_SECTIONS } from "@/lib/navigation";
 
-export default function Home() {
-  const featured = getFeaturedArticle();
-  const featuredHref = articleHref(featured);
+export const revalidate = REVALIDATE_SECONDS;
 
-  // Everything except the hero story, so nothing is shown twice on the page.
-  const rest = allArticles.filter(a => articleHref(a) !== featuredHref);
+export default async function Home() {
+  const [featured, categories] = await Promise.all([getFeaturedArticle(), getCategories()]);
 
-  const sections = homeSections.map(slug => ({
-    category: getCategory(slug)!,
-    items: getArticlesByCategory(slug)
-      .filter(a => articleHref(a) !== featuredHref)
-      .slice(0, 3),
-  }));
+  if (!featured) {
+    return (
+      <div className="bg-white shadow-sm p-6 mb-8 text-center">
+        <p className="font-mukta text-gray-600">हाल कुनै समाचार प्रकाशित छैन।</p>
+      </div>
+    );
+  }
 
-  const moreStories = rest.slice(0, 8);
+  const bySlug = new Map(categories.map(c => [c.slug, c]));
+
+  // The hero story is excluded everywhere else, so nothing appears twice.
+  const [rest, ...sectionFeeds] = await Promise.all([
+    getArticles({ exclude: featured.slug, perPage: 8 }),
+    ...HOME_SECTIONS.map(slug => getArticles({ category: slug, exclude: featured.slug, perPage: 3 })),
+  ]);
+
+  const sections = HOME_SECTIONS.flatMap((slug, index) => {
+    const category = bySlug.get(slug);
+    return category ? [{ category, items: sectionFeeds[index].items }] : [];
+  });
+
+  const moreStories = rest.items;
 
   return (
     <div>
       {/* Featured News */}
       <div className="mb-8">
-        <Link href={featuredHref} className="group block">
+        <Link href={featured.path} className="group block">
           <Card className="overflow-hidden border-none shadow-md hover:shadow-lg transition-shadow duration-300">
             <CardContent className="p-0">
               <div className="relative">
                 <div className="absolute top-4 left-4 bg-orange-500 text-white px-3 py-1 text-xs font-medium rounded-sm z-10">
-                  {getCategoryTitle(featured.category)}
+                  {featured.category?.title}
                 </div>
-                <Image
-                  src={featured.image}
-                  alt={featured.title}
-                  width={1000}
-                  height={500}
-                  priority
-                  className="w-full h-auto object-cover"
-                />
+                {featured.imageUrl && (
+                  <Image
+                    src={featured.imageUrl}
+                    alt={featured.title}
+                    width={1000}
+                    height={500}
+                    priority
+                    className="w-full h-auto object-cover"
+                  />
+                )}
                 <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black to-transparent p-6">
                   <h1 className="text-3xl md:text-4xl font-bold text-white mb-2 font-mukta">
                     {featured.title}
@@ -82,17 +88,19 @@ export default function Home() {
             </div>
             <div className="space-y-4">
               {section.items.map((item, itemIndex) => (
-                <Link key={articleHref(item)} href={articleHref(item)} className="group block">
+                <Link key={item.slug} href={item.path} className="group block">
                   <Card className="overflow-hidden border-none shadow-sm hover:shadow-md transition-shadow duration-300">
                     <CardContent className="p-0">
                       <div className="relative">
-                        <Image
-                          src={item.image}
-                          alt={item.title}
-                          width={400}
-                          height={240}
-                          className="w-full h-48 object-cover"
-                        />
+                        {item.imageUrl && (
+                          <Image
+                            src={item.imageUrl}
+                            alt={item.title}
+                            width={400}
+                            height={240}
+                            className="w-full h-48 object-cover"
+                          />
+                        )}
                         {itemIndex === 0 && (
                           <div className="absolute bottom-2 left-2 bg-gray-800 text-white px-2 py-0.5 text-xs">
                             {formatDate(item.publishedAt)}
@@ -128,19 +136,21 @@ export default function Home() {
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {moreStories.map(item => (
-            <Link key={articleHref(item)} href={articleHref(item)} className="group block">
+            <Link key={item.slug} href={item.path} className="group block">
               <Card className="overflow-hidden border-none shadow-sm hover:shadow-md transition-shadow duration-300 h-full">
                 <CardContent className="p-0">
-                  <Image
-                    src={item.image}
-                    alt={item.title}
-                    width={300}
-                    height={200}
-                    className="w-full h-24 object-cover"
-                  />
+                  {item.imageUrl && (
+                    <Image
+                      src={item.imageUrl}
+                      alt={item.title}
+                      width={300}
+                      height={200}
+                      className="w-full h-24 object-cover"
+                    />
+                  )}
                   <div className="p-3">
                     <span className="text-[11px] uppercase tracking-wide text-red-600">
-                      {getCategoryTitle(item.category)}
+                      {item.category?.title}
                     </span>
                     <h3 className="text-sm font-semibold font-mukta text-gray-800 group-hover:text-red-600 transition-colors duration-200 line-clamp-2">
                       {item.title}

@@ -1,9 +1,13 @@
 // ---------------------------------------------------------------------------
-// Section metadata.
+// Section metadata — SEED DATA ONLY.
 //
-// Kept separate from the article corpus in `news.ts` so client components (the
-// header nav, for instance) can import category labels without pulling every
-// article body into the browser bundle.
+// Since phase 5 the site reads sections from the API (`src/lib/api.ts`), not
+// from here. This file survives as the source `npm run export:content` compiles
+// into the Laravel seeder's content.json, so the demo corpus can be reloaded
+// from scratch. Editing it changes what a fresh seed produces, nothing that is
+// already in the database and nothing the running site renders.
+//
+// Where sections appear in the design lives in `src/lib/navigation.ts`.
 // ---------------------------------------------------------------------------
 
 export type CategorySlug =
@@ -89,29 +93,3 @@ export const categories: Category[] = [
     description: "क्रिकेट, फुटबल र अन्य खेलका समाचार।",
   },
 ];
-
-// "latest" is a view over every article, so it is not a value `Article.category`
-// ever takes — but it is still a real, routable section.
-export function getCategory(slug: string): Category | undefined {
-  return categories.find(c => c.slug === slug);
-}
-
-export function getCategoryTitle(slug: string): string {
-  return getCategory(slug)?.title ?? slug;
-}
-
-/** Sections shown down the home page, in order. */
-export const homeSections: string[] = ["latest", "national", "information", "focus"];
-
-/** Categories that appear in the header and the mobile drawer. */
-export const navCategories: string[] = [
-  "national",
-  "entertainment",
-  "opinion",
-  "automobiles",
-  "business",
-  "share-market",
-  "sports",
-];
-
-export const allCategorySlugs: string[] = categories.map(c => c.slug);

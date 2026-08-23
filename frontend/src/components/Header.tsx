@@ -6,14 +6,12 @@ import React, { useState, useEffect } from "react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Menu } from "lucide-react";
-import { getCategoryTitle, navCategories } from "@/lib/categories";
 
-const navigation = navCategories.map(slug => ({
-  name: getCategoryTitle(slug),
-  href: `/category/${slug}`,
-}));
+export type NavItem = { name: string; href: string };
 
-export default function Header() {
+// Passed down from the server layout, which reads section titles from the API —
+// a client component cannot fetch them at module scope.
+export default function Header({ navigation }: { navigation: NavItem[] }) {
   const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {

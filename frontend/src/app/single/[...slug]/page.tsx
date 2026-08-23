@@ -2,36 +2,44 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  allArticleSlugs,
-  articleHref,
-  formatDate,
-  formatDateTime,
-  getArticleBySlug,
-  getCategoryTitle,
-  getRelatedArticles,
-} from "@/lib/news";
+import { getAllArticleSlugs, getArticle, getRelatedArticles, REVALIDATE_SECONDS } from "@/lib/api";
+import { formatDate, formatDateTime } from "@/lib/format";
 
-// Every article slug is pre-declared here. With `output: "export"` a route that
-// is missing from this list is never emitted, so its links would 404.
-export function generateStaticParams() {
-  return allArticleSlugs.map(slug => ({ slug: slug.split("/") }));
+export const revalidate = REVALIDATE_SECONDS;
+
+/**
+ * Prerender everything published at build time.
+ *
+ * Under the old static export a missing slug meant a dead link, so this list
+ * had to be exhaustive. With ISR it is only a warm-up: an article published
+ * afterwards is rendered on first request and cached from then on.
+ */
+export async function generateStaticParams() {
+  try {
+    const slugs = await getAllArticleSlugs();
+    return slugs.map(slug => ({ slug: slug.split("/") }));
+  } catch {
+    console.warn("[build] could not reach the API for article params");
+    return [];
+  }
 }
 
-export function generateMetadata({ params }: any) {
-  const article = getArticleBySlug((params.slug ?? []).join("/"));
+export async function generateMetadata({ params }: any) {
+  const article = await getArticle((params.slug ?? []).join("/"));
   if (!article) return { title: "Article Not Found" };
+
   return {
     title: `${article.title} - Khabar`,
     description: article.excerpt,
   };
 }
 
-export default function ArticlePage({ params }: any) {
-  const article = getArticleBySlug((params.slug ?? []).join("/"));
+export default async function ArticlePage({ params }: any) {
+  const article = await getArticle((params.slug ?? []).join("/"));
   if (!article) notFound();
 
-  const related = getRelatedArticles(article, 4);
+  const related = await getRelatedArticles(article, 4);
+  const categoryHref = article.category ? `/category/${article.category.slug}` : "/category/latest";
 
   return (
     <div className="flex flex-col lg:flex-row gap-8">
@@ -39,10 +47,10 @@ export default function ArticlePage({ params }: any) {
         <article className="bg-white shadow-sm p-6 mb-8">
           <div className="mb-2">
             <Link
-              href={`/category/${article.category}`}
+              href={categoryHref}
               className="inline-block px-3 py-1 bg-orange-500 hover:bg-orange-600 text-white text-xs font-medium rounded-sm transition-colors"
             >
-              {getCategoryTitle(article.category)}
+              {article.category?.title}
             </Link>
           </div>
 
@@ -56,36 +64,37 @@ export default function ArticlePage({ params }: any) {
             <span>{article.author}</span>
           </div>
 
-          <Image
-            src={article.image}
-            alt={article.title}
-            width={1000}
-            height={600}
-            priority
-            className="w-full object-cover mb-6"
-          />
+          {article.imageUrl && (
+            <Image
+              src={article.imageUrl}
+              alt={article.title}
+              width={1000}
+              height={600}
+              priority
+              className="w-full object-cover mb-6"
+            />
+          )}
 
           <p className="font-mukta text-gray-800 text-lg font-medium mb-6 border-l-4 border-red-600 pl-4">
             {article.excerpt}
           </p>
 
-          <div className="font-mukta text-gray-700 space-y-4 text-lg">
-            {article.body.map((paragraph, index) => (
-              <p key={index} className="leading-relaxed">
-                {paragraph}
-              </p>
-            ))}
-          </div>
+          {/*
+            The body is HTML from the newsroom's own rich editor, written by
+            authenticated staff — the same trust boundary as the rest of the CMS.
+            It is not user-submitted content and is never accepted from a reader.
+          */}
+          <div
+            className="font-mukta text-gray-700 space-y-4 text-lg [&>p]:leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: article.body ?? "" }}
+          />
 
           <div className="mt-8 border-t pt-6 flex items-center justify-between flex-wrap gap-3">
             <span className="text-sm text-gray-500 font-mukta">
               प्रकाशित: {formatDate(article.publishedAt)}
             </span>
-            <Link
-              href={`/category/${article.category}`}
-              className="text-sm text-red-600 hover:underline font-mukta"
-            >
-              {getCategoryTitle(article.category)} का थप समाचार &rarr;
+            <Link href={categoryHref} className="text-sm text-red-600 hover:underline font-mukta">
+              {article.category?.title} का थप समाचार &rarr;
             </Link>
           </div>
         </article>
@@ -96,17 +105,19 @@ export default function ArticlePage({ params }: any) {
           <h2 className="font-mukta font-semibold text-lg mb-4 border-b pb-2">Related Articles</h2>
           <div className="space-y-4">
             {related.map(item => (
-              <Link key={articleHref(item)} href={articleHref(item)} className="group block">
+              <Link key={item.slug} href={item.path} className="group block">
                 <div className="flex gap-3 items-start">
-                  <Image
-                    src={item.image}
-                    alt={item.title}
-                    width={80}
-                    height={80}
-                    className="w-20 h-20 object-cover flex-shrink-0"
-                  />
+                  {item.imageUrl && (
+                    <Image
+                      src={item.imageUrl}
+                      alt={item.title}
+                      width={80}
+                      height={80}
+                      className="w-20 h-20 object-cover flex-shrink-0"
+                    />
+                  )}
                   <div className="min-w-0">
-                    <span className="text-xs text-gray-500">{getCategoryTitle(item.category)}</span>
+                    <span className="text-xs text-gray-500">{item.category?.title}</span>
                     <h3 className="font-mukta font-medium text-gray-800 group-hover:text-red-600 transition-colors duration-200">
                       {item.title}
                     </h3>

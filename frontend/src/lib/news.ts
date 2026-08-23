@@ -1,5 +1,11 @@
 // ---------------------------------------------------------------------------
-// Demo content for Khabar.
+// Demo content for Khabar — SEED DATA ONLY.
+//
+// Since phase 5 the site reads articles from the API (`src/lib/api.ts`), not
+// from here. This file survives as the source `npm run export:content` compiles
+// into the Laravel seeder's content.json, so the demo corpus can be reloaded
+// from scratch. Editing it changes what a fresh seed produces, nothing that is
+// already in the database and nothing the running site renders.
 //
 // This is sample data written for the demo — it is not real reporting, and the
 // people quoted are fictional. It lives here as the single source of truth so
@@ -11,15 +17,7 @@
 import { type CategorySlug, LATEST_SLUG } from "./categories";
 
 export type { CategorySlug, Category } from "./categories";
-export {
-  categories,
-  LATEST_SLUG,
-  getCategory,
-  getCategoryTitle,
-  homeSections,
-  navCategories,
-  allCategorySlugs,
-} from "./categories";
+export { categories, LATEST_SLUG } from "./categories";
 
 export type Article = {
   title: string;
@@ -499,33 +497,12 @@ export const articles: Article[] = [
   },
 ];
 // ---------------------------------------------------------------------------
-// Derived helpers
+// Derived helpers used by the export script.
 //
-// Everything below is computed from `articles` / `categories`, so a new entry
-// automatically shows up on the home page, in its category listing, in the
-// related rail, and in `generateStaticParams`.
+// `articleSlug` in particular is why this file still exists: it is how the demo
+// corpus keeps the exact URLs it had as a static site once the articles move
+// into the database. The Laravel model stamps the same shape for new articles.
 // ---------------------------------------------------------------------------
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/**
- * Formatted in UTC by hand rather than via `toLocaleDateString`, so the string
- * baked into the prerendered HTML matches what React renders on the client and
- * hydration stays clean regardless of the visitor's locale or timezone.
- */
-export function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${d.getUTCFullYear()}`;
-}
-
-export function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  const hours = d.getUTCHours();
-  const suffix = hours < 12 ? "AM" : "PM";
-  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
-  const minutes = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${formatDate(iso)} ${hour12}:${minutes} ${suffix}`;
-}
 
 /** URL slug for an article: `2026/08/20/1755691200`-style, derived from its date. */
 export function articleSlug(article: Article): string {
@@ -535,37 +512,7 @@ export function articleSlug(article: Article): string {
   return `${d.getUTCFullYear()}/${month}/${day}/${Math.floor(d.getTime() / 1000)}`;
 }
 
-export function articleHref(article: Article): string {
-  return `/single/${articleSlug(article)}`;
-}
-
 /** Every article, newest first. */
 export const allArticles: Article[] = [...articles].sort(
   (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
 );
-
-export function getArticlesByCategory(slug: string): Article[] {
-  if (slug === LATEST_SLUG) return allArticles;
-  return allArticles.filter(a => a.category === slug);
-}
-
-export function getArticleBySlug(slug: string): Article | undefined {
-  return allArticles.find(a => articleSlug(a) === slug);
-}
-
-export function getFeaturedArticle(): Article {
-  return allArticles.find(a => a.featured) ?? allArticles[0];
-}
-
-/** Same category first, then the newest of anything else, excluding itself. */
-export function getRelatedArticles(article: Article, limit = 4): Article[] {
-  const self = articleSlug(article);
-  const others = allArticles.filter(a => articleSlug(a) !== self);
-  const sameCategory = others.filter(a => a.category === article.category);
-  const rest = others.filter(a => a.category !== article.category);
-  return [...sameCategory, ...rest].slice(0, limit);
-}
-
-
-
-export const allArticleSlugs: string[] = allArticles.map(articleSlug);

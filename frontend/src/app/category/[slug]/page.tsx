@@ -2,33 +2,46 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  allCategorySlugs,
-  articleHref,
-  formatDate,
-  getArticlesByCategory,
-  getCategory,
-  getCategoryTitle,
-} from "@/lib/news";
+import { getArticles, getCategories, getCategory, REVALIDATE_SECONDS } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
-export function generateStaticParams() {
-  return allCategorySlugs.map(slug => ({ slug }));
+export const revalidate = REVALIDATE_SECONDS;
+
+/**
+ * Prerender the sections that exist at build time. A section added later is
+ * still served — Next renders it on demand and caches it from then on.
+ */
+export async function generateStaticParams() {
+  try {
+    const categories = await getCategories();
+    return categories.map(c => ({ slug: c.slug }));
+  } catch {
+    // A build should not fail because the API happened to be unreachable;
+    // every page can still be rendered on request.
+    console.warn("[build] could not reach the API for category params");
+    return [];
+  }
 }
 
-export function generateMetadata({ params }: any) {
-  const category = getCategory(params.slug);
+export async function generateMetadata({ params }: any) {
+  const category = await getCategory(params.slug);
   if (!category) return { title: "Category Not Found" };
+
   return {
     title: `${category.title} - Khabar`,
     description: category.description,
   };
 }
 
-export default function CategoryPage({ params }: any) {
-  const category = getCategory(params.slug);
+export default async function CategoryPage({ params }: any) {
+  const category = await getCategory(params.slug);
   if (!category) notFound();
 
-  const articles = getArticlesByCategory(category.slug);
+  // "Latest" is a view over every article, which the API handles by name.
+  const { items: articles, total } = await getArticles({
+    category: category.slug,
+    perPage: 100,
+  });
 
   return (
     <>
@@ -39,7 +52,7 @@ export default function CategoryPage({ params }: any) {
         </div>
         <p className="text-gray-600 font-mukta mb-2">{category.description}</p>
         <p className="text-sm text-gray-400">
-          {articles.length} {articles.length === 1 ? "story" : "stories"}
+          {total} {total === 1 ? "story" : "stories"}
         </p>
       </div>
 
@@ -52,25 +65,27 @@ export default function CategoryPage({ params }: any) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
           {articles.map(article => (
-            <Link key={articleHref(article)} href={articleHref(article)} className="group block">
+            <Link key={article.slug} href={article.path} className="group block">
               <Card className="overflow-hidden border-none shadow-sm hover:shadow-md transition-shadow duration-300 h-full">
                 <CardContent className="p-0 flex flex-col h-full">
                   <div className="relative">
-                    <Image
-                      src={article.image}
-                      alt={article.title}
-                      width={400}
-                      height={250}
-                      className="w-full h-48 object-cover"
-                    />
+                    {article.imageUrl && (
+                      <Image
+                        src={article.imageUrl}
+                        alt={article.title}
+                        width={400}
+                        height={250}
+                        className="w-full h-48 object-cover"
+                      />
+                    )}
                     <div className="absolute bottom-2 left-2 bg-gray-800 text-white px-2 py-0.5 text-xs">
                       {formatDate(article.publishedAt)}
                     </div>
                   </div>
                   <div className="p-4 flex-grow flex flex-col">
-                    {category.slug === "latest" && (
+                    {category.isVirtual && (
                       <span className="text-[11px] uppercase tracking-wide text-red-600 mb-1">
-                        {getCategoryTitle(article.category)}
+                        {article.category?.title}
                       </span>
                     )}
                     <h2 className="font-mukta font-semibold text-lg text-gray-800 group-hover:text-red-600 transition-colors duration-200">

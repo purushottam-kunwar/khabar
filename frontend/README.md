@@ -3,29 +3,37 @@
 The public site for [Khabar](../README.md), built with Next.js 14 (App Router), Tailwind CSS and
 shadcn/ui components.
 
-Currently fully static: `next build` pre-renders every page and emits a plain HTML/CSS/JS bundle
-into `out/`, with no external runtime dependency. Phase 5 switches this to ISR against the Laravel
-API — see the roadmap in the [root README](../README.md).
+Since phase 5 the site reads everything from the Laravel content API and renders with **ISR**:
+`next build` prerenders every published article and section, and each page is then rebuilt in the
+background once it goes stale. Publishing does not need a rebuild — an article created after the
+build is rendered on its first request and cached from then on.
 
 ## Getting started
 
 ```bash
 npm install
+cp .env.example .env.local     # points at the Laravel API
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). **The API must be running** — start the
+backend with `php artisan serve` (or `npm run dev` from the repo root, which runs both).
+
+| Variable | What it does |
+| --- | --- |
+| `API_URL` | Origin of the Laravel content API. Server-side only, so it never reaches the browser and can point at an internal host in production. Defaults to `http://localhost:8000`. |
 
 ## Scripts
 
 | Script | What it does |
 | --- | --- |
 | `npm run dev` | Dev server with hot reload on port 3000 |
-| `npm run build` | Static export into `out/` |
-| `npm start` | Serves the built `out/` directory on port 3000 (run `build` first) |
+| `npm run build` | Production build — prerenders every page it can reach |
+| `npm start` | Serves the build (run `build` first) |
 | `npm run lint` | ESLint via `next lint` |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run placeholders` | Regenerates the placeholder images in `public/images` |
+| `npm run export:content` | Rebuilds the seed corpus for the Laravel seeder |
 
 ## Project layout
 
@@ -36,52 +44,64 @@ src/app/                     App Router pages
   single/[...slug]/          Article pages
   page/about-us/             Static content pages
   contact/
-src/lib/news.ts              Articles + article helpers (the content corpus)
-src/lib/categories.ts        Section metadata (safe to import from client components)
+src/lib/api.ts               The content API client — the only module that talks to Laravel
+src/lib/format.ts            UTC date formatting
+src/lib/navigation.ts        Which sections appear in the nav and on the home page
+src/lib/news.ts              Demo corpus — SEED DATA ONLY, not read by the site
+src/lib/categories.ts        Demo sections — SEED DATA ONLY, not read by the site
 src/components/              Header, Footer, SideMenu
 src/components/ui/           shadcn/ui primitives
 public/images/               Locally generated placeholder artwork
-scripts/                     Placeholder image generator
+scripts/                     Placeholder generator + seed corpus exporter
 ```
 
-## Content
+## Reading from the API
 
-All content is demo data — **sample articles written for this build, not real reporting, with
-fictional people quoted.** It lives in two modules:
+[`src/lib/api.ts`](src/lib/api.ts) is the single seam between this site and Laravel. It is the only
+place that knows the API speaks snake_case, so components stay in idiomatic camelCase and a rename
+on either side has one file to update.
 
-- [`src/lib/categories.ts`](src/lib/categories.ts) — the sections, their labels and descriptions.
-  Deliberately free of article data so client components (the header nav) can import a label
-  without pulling the whole corpus into the browser bundle.
-- [`src/lib/news.ts`](src/lib/news.ts) — the articles, plus every derived helper.
+Every call is a server-side `fetch` with `next: { revalidate }`, which is what makes ISR work: the
+fetch result and the page that used it share a cache entry and go stale together.
 
-Everything else is computed from those two files. To add an article, append one entry to
-`articles`:
+Three details worth knowing:
 
-```ts
-{
-  title: "…",
-  excerpt: "…",
-  body: ["paragraph one", "paragraph two"],
-  category: "national",
-  author: "समाचार डेस्क",
-  publishedAt: "2026-08-21T10:30:00Z",
-  image: "/images/national-6.svg",
-}
-```
+- **`?category=latest` returns the whole feed.** *Latest* is a view over every article rather than a
+  bucket, and the API handles that by name — the frontend does not special-case it.
+- **Related articles take two requests.** The API filters by a single section, so the rail asks for
+  same-section stories first and tops up from the general feed when a section is thin.
+- **`generateStaticParams` tolerates an unreachable API.** It returns an empty list and warns rather
+  than failing the build; every page can still be rendered on request.
 
-That is enough. Its URL slug (`/single/2026/08/21/1787308200`) is derived from `publishedAt`, and
-it will appear on the home page, in its category listing, in related rails, and in
-`generateStaticParams` — so the static export emits it and nothing 404s. This matters because with
-`output: "export"` a route missing from `generateStaticParams` is never built.
+Article bodies are HTML from the newsroom's rich editor and are rendered with
+`dangerouslySetInnerHTML`. That is authenticated staff content — the same trust boundary as the rest
+of the CMS — and never anything submitted by a reader.
 
 Dates are formatted by hand in UTC rather than with `toLocaleDateString`, so the prerendered HTML
 matches what the browser renders and hydration stays clean across timezones.
 
-Article images are generated placeholders rather than photography — the original site's images
-were hosted on a third-party mirror that no longer serves them. `npm run placeholders` regenerates
-them; each section has six colour variants, so there is headroom for new articles.
+## Content
+
+All content is demo data — **sample articles written for this build, not real reporting, with
+fictional people quoted.** It lives in the database and is edited in the Filament admin.
+
+[`src/lib/news.ts`](src/lib/news.ts) and [`src/lib/categories.ts`](src/lib/categories.ts) are the
+original corpus and remain **only as the seed source**. `npm run export:content` compiles them into
+`backend/database/seeders/data/content.json`, so a fresh database can be loaded with the same
+articles and, crucially, the same URLs — the slug is computed by the frontend's own `articleSlug()`,
+which matches what the Laravel model stamps. Editing them changes what a fresh seed produces and
+nothing the running site renders.
+
+To add an article now, use the admin panel at `/admin`.
+
+Article images are generated placeholders rather than photography — the original site's images were
+hosted on a third-party mirror that no longer serves them. `npm run placeholders` regenerates them.
+Images uploaded through the admin are served by Laravel from `/storage` and are allowed through
+`images.remotePatterns` in [`next.config.mjs`](next.config.mjs).
 
 ## Deployment
 
-`netlify.toml` builds with `npm run build` and publishes `out/`. Any static host works while the
-site is a static export; ISR will require a Node runtime.
+ISR needs a Node runtime, so there is no static `out/` directory any more.
+[`netlify.toml`](netlify.toml) builds with `npm run build` and lets `@netlify/plugin-nextjs` serve
+and revalidate the result. Set `API_URL` for the deploy context; the build fetches from it, and so
+does every background revalidation.

@@ -12,8 +12,9 @@ front, a **Laravel + Filament** newsroom on the back.
 | [`backend/`](backend/) | Laravel 13.26 + Filament 5.7, MySQL 9 | Admin panel + content API |
 
 Content is authored in Filament, exposed over a read-only JSON API, and rendered by Next.js with
-ISR — publishing an article triggers a revalidation webhook so it goes live within seconds without
-a full rebuild.
+ISR — pages are prerendered at build time and rebuilt in the background as they go stale, so
+publishing never needs a full rebuild. Phase 6 replaces the time-based window with a revalidation
+webhook so a published article goes live within seconds.
 
 ## Requirements
 
@@ -28,6 +29,7 @@ a full rebuild.
 docker compose up -d    # MySQL 9 on 127.0.0.1:3307
 npm run install:all     # frontend npm deps + backend composer deps
 cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env.local
 cd backend && php artisan key:generate && cd ..
 npm run seed            # exports demo content and loads it into MySQL
 cd backend && php artisan storage:link && cd ..   # serves uploaded images
@@ -48,6 +50,10 @@ npm run dev             # runs both apps together
 | `npm run lint` / `npm run typecheck` | Frontend checks |
 | `npm run test:backend` | `php artisan test` |
 | `npm run seed` | Re-export demo content and reload the database |
+
+The frontend reads the API at build time and on every revalidation, so **the backend must be running
+before `npm run build`** in `frontend/`. A build with the API down still succeeds — pages just fall
+back to rendering on request instead of being prerendered.
 
 ## Content model
 
@@ -169,8 +175,8 @@ Panel access is gated by `User::canAccessPanel()`. Filament only auto-permits ac
 | 2 | Migrations, models, slug scheme, content import | done |
 | 3 | Filament resources: articles, categories, media, workflow | done |
 | 4 | Read-only public JSON API + Sanctum for drafts | done |
-| 5 | Frontend consumes the API; static export → ISR | next |
-| 6 | Revalidation webhook on publish | |
+| 5 | Frontend consumes the API; static export → ISR | done |
+| 6 | Revalidation webhook on publish | next |
 | 7 | Caching, image handling, deployment | |
 
 ## Documentation
