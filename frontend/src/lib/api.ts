@@ -12,8 +12,29 @@
 
 const API_URL = process.env.API_URL ?? "http://localhost:8000";
 
-/** How long a fetched page stays fresh, in seconds. */
-export const REVALIDATE_SECONDS = 60;
+/**
+ * Fallback staleness window, in seconds.
+ *
+ * Since phase 6 this is only a safety net: Laravel calls /api/revalidate the
+ * moment anything is published, so content does not wait for a window to
+ * expire. The window matters when that call is lost — a frontend restart mid
+ * publish, a network blip — so it is short enough to self-heal and long enough
+ * not to rebuild every page every minute for nothing.
+ */
+export const REVALIDATE_SECONDS = 300;
+
+/**
+ * Cache tags, so the webhook can purge exactly what changed.
+ *
+ * `articles` covers every listing — the home page, section pages, related rails
+ * — because publishing one story changes all of them. A single article also
+ * gets its own tag so editing it does not have to invalidate the entire site.
+ */
+export const CACHE_TAGS = {
+  articles: "articles",
+  categories: "categories",
+  article: (slug: string) => `article:${slug}`,
+};
 
 export type Category = {
   slug: string;
@@ -106,7 +127,11 @@ function toArticle(wire: WireArticle): Article {
 
 class NotFoundError extends Error {}
 
-async function get<T>(path: string, query: Record<string, string | number | undefined> = {}): Promise<T> {
+async function get<T>(
+  path: string,
+  query: Record<string, string | number | undefined> = {},
+  tags: string[] = [],
+): Promise<T> {
   const url = new URL(`/api/v1/${path}`, API_URL);
 
   for (const [key, value] of Object.entries(query)) {
@@ -115,7 +140,7 @@ async function get<T>(path: string, query: Record<string, string | number | unde
 
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
-    next: { revalidate: REVALIDATE_SECONDS },
+    next: { revalidate: REVALIDATE_SECONDS, tags },
   });
 
   if (response.status === 404) {
@@ -130,9 +155,9 @@ async function get<T>(path: string, query: Record<string, string | number | unde
 }
 
 /** Resolves to null on a 404, but still throws if the API is broken or unreachable. */
-async function getOrNull<T>(path: string): Promise<T | null> {
+async function getOrNull<T>(path: string, tags: string[] = []): Promise<T | null> {
   try {
-    return await get<T>(path);
+    return await get<T>(path, {}, tags);
   } catch (error) {
     if (error instanceof NotFoundError) return null;
     throw error;
@@ -142,12 +167,12 @@ async function getOrNull<T>(path: string): Promise<T | null> {
 // --- categories ------------------------------------------------------------
 
 export async function getCategories(): Promise<Category[]> {
-  const body = await get<{ data: WireCategory[] }>("categories");
+  const body = await get<{ data: WireCategory[] }>("categories", {}, [CACHE_TAGS.categories]);
   return body.data.map(toCategory);
 }
 
 export async function getCategory(slug: string): Promise<Category | null> {
-  const body = await getOrNull<{ data: WireCategory }>(`categories/${slug}`);
+  const body = await getOrNull<{ data: WireCategory }>(`categories/${slug}`, [CACHE_TAGS.categories]);
   return body ? toCategory(body.data) : null;
 }
 
@@ -164,13 +189,17 @@ export type ArticleQuery = {
 };
 
 export async function getArticles(query: ArticleQuery = {}): Promise<Paginated<ArticleSummary>> {
-  const body = await get<{ data: WireArticle[]; meta: { total: number; last_page: number } }>("articles", {
-    category: query.category,
-    featured: query.featured === undefined ? undefined : query.featured ? 1 : 0,
-    exclude: query.exclude,
-    per_page: query.perPage,
-    page: query.page,
-  });
+  const body = await get<{ data: WireArticle[]; meta: { total: number; last_page: number } }>(
+    "articles",
+    {
+      category: query.category,
+      featured: query.featured === undefined ? undefined : query.featured ? 1 : 0,
+      exclude: query.exclude,
+      per_page: query.perPage,
+      page: query.page,
+    },
+    [CACHE_TAGS.articles],
+  );
 
   return {
     items: body.data.map(toArticle),
@@ -180,7 +209,10 @@ export async function getArticles(query: ArticleQuery = {}): Promise<Paginated<A
 }
 
 export async function getArticle(slug: string): Promise<Article | null> {
-  const body = await getOrNull<{ data: WireArticle }>(`articles/${slug}`);
+  const body = await getOrNull<{ data: WireArticle }>(`articles/${slug}`, [
+    CACHE_TAGS.articles,
+    CACHE_TAGS.article(slug),
+  ]);
   return body ? toArticle(body.data) : null;
 }
 

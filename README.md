@@ -12,9 +12,8 @@ front, a **Laravel + Filament** newsroom on the back.
 | [`backend/`](backend/) | Laravel 13.26 + Filament 5.7, MySQL 9 | Admin panel + content API |
 
 Content is authored in Filament, exposed over a read-only JSON API, and rendered by Next.js with
-ISR — pages are prerendered at build time and rebuilt in the background as they go stale, so
-publishing never needs a full rebuild. Phase 6 replaces the time-based window with a revalidation
-webhook so a published article goes live within seconds.
+ISR — pages are prerendered at build time and rebuilt in the background as they go stale. Publishing
+an article calls a revalidation webhook, so it goes live in seconds without a full rebuild.
 
 ## Requirements
 
@@ -44,8 +43,8 @@ npm run dev             # runs both apps together
 
 | Script | What it does |
 | --- | --- |
-| `npm run dev` | Both apps, side by side, colour-tagged output |
-| `npm run dev:frontend` / `dev:backend` | One app at a time |
+| `npm run dev` | Frontend, backend and queue worker side by side, colour-tagged |
+| `npm run dev:frontend` / `dev:backend` / `dev:queue` | One process at a time |
 | `npm run build` | Production build of the frontend |
 | `npm run lint` / `npm run typecheck` | Frontend checks |
 | `npm run test:backend` | `php artisan test` |
@@ -122,6 +121,35 @@ cd ../backend && php artisan db:seed    # keyed on slug, so re-running updates i
 Slugs come from that export rather than being re-derived, so articles keep the exact URLs the
 static build already serves.
 
+## Publishing
+
+Publishing is the seam between the two apps, and it has two halves.
+
+**Scheduling** only records an intent. Nothing promotes a scheduled article on its own, so
+`articles:publish-due` runs every minute and does it — see [Editorial workflow](#editorial-workflow).
+
+**Revalidation** tells the site to drop what it has cached. An article going live — or being
+corrected, retracted, moved between sections or deleted — queues a `RevalidateFrontend` job that
+POSTs to the frontend's `/api/revalidate` with a shared secret:
+
+```
+Filament save ──> ArticleObserver ──> queue ──> POST /api/revalidate ──> revalidateTag/Path
+```
+
+It is queued deliberately: a slow or unreachable frontend must not hang the admin request that saved
+the article. **A queue worker has to be running** or nothing is ever sent — `npm run dev` starts one,
+and `npm run dev:queue` runs it alone.
+
+Only changes a reader could notice trigger it. Editing a draft that stays a draft purges nothing;
+retracting a published article does purge, because pages built while it was live are still showing
+it. Moving an article between sections purges both, since the section it left is stale too.
+
+Set `FRONTEND_URL` and `REVALIDATION_SECRET` in `backend/.env`, and the same secret as
+`REVALIDATION_SECRET` in `frontend/.env.local`. Leave either unset and revalidation switches off
+cleanly — the site falls back to its own staleness window, which is degraded but never wrong. The
+frontend endpoint fails closed: with no secret configured it refuses every request rather than
+accepting any.
+
 ## Content API
 
 Read-only, published-only, versioned as `/api/v1`. The frontend pins a base URL at build time, so
@@ -176,8 +204,8 @@ Panel access is gated by `User::canAccessPanel()`. Filament only auto-permits ac
 | 3 | Filament resources: articles, categories, media, workflow | done |
 | 4 | Read-only public JSON API + Sanctum for drafts | done |
 | 5 | Frontend consumes the API; static export → ISR | done |
-| 6 | Revalidation webhook on publish | next |
-| 7 | Caching, image handling, deployment | |
+| 6 | Revalidation webhook on publish | done |
+| 7 | Caching, image handling, deployment | next |
 
 ## Documentation
 

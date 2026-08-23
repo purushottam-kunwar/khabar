@@ -8,6 +8,10 @@ Since phase 5 the site reads everything from the Laravel content API and renders
 background once it goes stale. Publishing does not need a rebuild — an article created after the
 build is rendered on its first request and cached from then on.
 
+Since phase 6 it does not wait for the staleness window either: Laravel calls
+[`/api/revalidate`](src/app/api/revalidate/route.ts) the moment something is published, and the
+affected pages are purged in about a second.
+
 ## Getting started
 
 ```bash
@@ -22,6 +26,7 @@ backend with `php artisan serve` (or `npm run dev` from the repo root, which run
 | Variable | What it does |
 | --- | --- |
 | `API_URL` | Origin of the Laravel content API. Server-side only, so it never reaches the browser and can point at an internal host in production. Defaults to `http://localhost:8000`. |
+| `REVALIDATION_SECRET` | Shared secret for the revalidation webhook; must match `REVALIDATION_SECRET` in `backend/.env`. **Unset means the endpoint refuses every request** rather than accepting any. |
 
 ## Scripts
 
@@ -44,6 +49,7 @@ src/app/                     App Router pages
   single/[...slug]/          Article pages
   page/about-us/             Static content pages
   contact/
+  api/revalidate/            Webhook Laravel calls when content changes
 src/lib/api.ts               The content API client — the only module that talks to Laravel
 src/lib/format.ts            UTC date formatting
 src/lib/navigation.ts        Which sections appear in the nav and on the home page
@@ -72,6 +78,21 @@ Three details worth knowing:
   same-section stories first and tops up from the general feed when a section is thin.
 - **`generateStaticParams` tolerates an unreachable API.** It returns an empty list and warns rather
   than failing the build; every page can still be rendered on request.
+
+### Revalidation
+
+`REVALIDATE_SECONDS` is only a fallback now. The webhook is the primary path, so the window is set
+long enough not to rebuild every page every few minutes for nothing, and short enough to self-heal if
+a call is ever lost — a frontend restart mid-publish, a network blip.
+
+Purging is driven by **cache tags** rather than by listing paths. The `articles` tag is attached to
+every listing fetch — home, section pages, related rails — because publishing one story changes all
+of them, and one tag invalidates the lot. A single article also carries `article:{slug}`, so
+correcting one story does not have to invalidate the whole site. Paths are purged alongside tags,
+because a tag invalidates cached *data* while a prerendered route also holds a cached *render*.
+
+The endpoint fails closed and only honours tags this app actually issues, so a caller cannot flood
+the cache with arbitrary keys.
 
 Article bodies are HTML from the newsroom's rich editor and are rendered with
 `dangerouslySetInnerHTML`. That is authenticated staff content — the same trust boundary as the rest
